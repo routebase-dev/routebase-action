@@ -22,7 +22,7 @@ inputs:
   cli-version:
     description: 'Version of the Routebase.Cli NuGet package to install. Pinned on purpose — see the README.'
     required: false
-    default: '3.0.0'
+    default: '3.1.0'
 
   project:
     description: 'Project id. Required for run, scan and docs-push; optional for promote and spec-push.'
@@ -42,6 +42,14 @@ inputs:
     default: ''
   fail-on:
     description: 'Fail the scan when a finding of this severity or higher is present (e.g. high).'
+    required: false
+    default: ''
+  new-only:
+    description: 'scan: fail only on open findings this scan found for the first time or re-opened, not on older open findings of the project (true or false).'
+    required: false
+    default: 'false'
+  sarif-scope:
+    description: 'scan with format sarif: project (default) writes the open findings of the project, run writes the findings this scan saw with baselineState.'
     required: false
     default: ''
   spec:
@@ -173,6 +181,8 @@ runs:
         RB_ENVIRONMENT: ${{ inputs.environment }}
         RB_PROFILE: ${{ inputs.profile }}
         RB_FAIL_ON: ${{ inputs.fail-on }}
+        RB_NEW_ONLY: ${{ inputs.new-only }}
+        RB_SARIF_SCOPE: ${{ inputs.sarif-scope }}
         RB_SPEC: ${{ inputs.spec }}
         RB_VERSION: ${{ inputs.version }}
         RB_FORMAT: ${{ inputs.format }}
@@ -210,6 +220,8 @@ runs:
             require profile "$RB_PROFILE"
             args=(scan "$RB_PROJECT" "$RB_PROFILE")
             if [ -n "$RB_FAIL_ON" ]; then args+=(--fail-on "$RB_FAIL_ON"); fi
+            if [ "$RB_NEW_ONLY" = "true" ]; then args+=(--new-only); fi
+            if [ -n "$RB_SARIF_SCOPE" ]; then args+=(--sarif-scope "$RB_SARIF_SCOPE"); fi
             ;;
           promote)
             require spec "$RB_SPEC"
