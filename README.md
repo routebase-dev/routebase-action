@@ -58,6 +58,12 @@ steps:
       sarif_file: routebase.sarif
 ```
 
+By default `fail-on` looks at every open finding of the project, so an older finding that nobody
+has triaged yet keeps the job red. With `new-only: true` the job fails only on open findings this
+scan found for the first time or re-opened. With `sarif-scope: run` the SARIF holds the findings
+this scan saw, and each result carries `baselineState` `new` or `unchanged`. Both inputs leave the
+exit codes as they are and need CLI `3.1.0`, which `@v3` installs since `v3.1.0`.
+
 ## Push a spec generated from code
 
 Keeps one living specification in Routebase when your OpenAPI document comes out of the code. The
@@ -201,6 +207,8 @@ contract.
 | `suite` | `run` | Test suite id |
 | `profile` | `scan` | Scan profile id |
 | `fail-on` | — | Fail the scan at this severity or higher, e.g. `high` |
+| `new-only` | — | `scan`: fail only on open findings this scan found for the first time or re-opened, `true` or `false` (default) |
+| `sarif-scope` | — | `scan` with `format: sarif`: `project` (default) writes the open findings of the project, `run` the findings this scan saw with `baselineState` |
 | `spec` | `promote`, `spec-push` | API specification, name or id |
 | `file` | `spec-push` | OpenAPI document to push, YAML or JSON |
 | `dry-run` | — | `spec-push` and `docs-push`: show the changes without writing |
