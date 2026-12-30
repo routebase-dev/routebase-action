@@ -32,6 +32,34 @@ gives you a report GitHub renders as a real test summary.
     reporter: java-junit
 ```
 
+## Run a test scenario
+
+A scenario runs its steps in order, passes values between them and can wait for a webhook your system
+sends. The job waits for the end of the run and fails when a step fails. Needs a key with the scopes
+`tests:read` and `tests:execute`, and CLI `3.2.0`, which `@v3` installs since `v3.2.0`.
+
+```yaml
+- uses: routebase-dev/routebase-action@v3
+  with:
+    command: scenario-run
+    api-key: ${{ secrets.ROUTEBASE_API_KEY }}
+    project: ${{ vars.ROUTEBASE_PROJECT_ID }}
+    scenario: Order fulfilment
+    environment: staging
+    scenario-inputs: |
+      customerId=42
+      apiToken=${{ secrets.SHOP_API_TOKEN }}
+    format: junit
+    output: reports/scenario.xml
+```
+
+`scenario-inputs` takes one `name=value` per line for the inputs the scenario declares. The action leaves
+the values out of the command it prints. GitHub itself prints the inputs of every action in the log and
+masks only values that come from a secret, so pass a sensitive value as a secret.
+
+The requests go out from Routebase, as with `run`, so the environment has to be reachable from there. When
+the job is cancelled, the action stops the run in Routebase too. Cleanup steps do not run then.
+
 ## Security scan into the Security tab
 
 `--format sarif` writes a SARIF file, so findings appear as code scanning alerts on the pull
@@ -200,11 +228,13 @@ contract.
 
 | Input | Required for | Description |
 | --- | --- | --- |
-| `command` | always | `run`, `scan`, `spec-push`, `docs-push` or `promote` |
+| `command` | always | `run`, `scenario-run`, `scan`, `spec-push`, `docs-push` or `promote` |
 | `api-key` | always | Pass from a repository secret, never inline |
 | `region` | — | `us` if your organization is hosted in the US. See below |
-| `project` | `run`, `scan`, `docs-push` | Project id. Optional for `promote` and `spec-push` |
+| `project` | `run`, `scenario-run`, `scan`, `docs-push` | Project id. Optional for `promote` and `spec-push` |
 | `suite` | `run` | Test suite id |
+| `scenario` | `scenario-run` | Test scenario, name or id |
+| `scenario-inputs` | — | `scenario-run`: values for the inputs of the scenario, one `name=value` per line |
 | `profile` | `scan` | Scan profile id |
 | `fail-on` | — | Fail the scan at this severity or higher, e.g. `high` |
 | `new-only` | — | `scan`: fail only on open findings this scan found for the first time or re-opened, `true` or `false` (default) |
@@ -217,8 +247,8 @@ contract.
 | `accept-breaking` | — | `spec-push`: take the breaking changes into the draft in this run. Pass it per run |
 | `line` | — | `spec-push`: major version line to push into, such as `4`, when the spec keeps several lines |
 | `version` | `promote` | Version to promote, e.g. `1.4.0` |
-| `environment` | `promote` | Target environment. Optional for `run` |
-| `format` | — | `run`: `text`, `json`, `junit`. `scan`: `text`, `json`, `sarif`. `spec-push`: `text`, `json` |
+| `environment` | `promote` | Target environment. Optional for `run` and `scenario-run` |
+| `format` | — | `run`, `scenario-run`: `text`, `json`, `junit`. `scan`: `text`, `json`, `sarif`. `spec-push`: `text`, `json` |
 | `dir` | — | `docs-push`: folder with the Markdown pages, default `docs` |
 | `doc` | — | `docs-push`: documentation id, optional when the project has exactly one |
 | `version-id` | — | `docs-push`: Draft or Review version to push into, default the newest one |
@@ -251,11 +281,11 @@ organizations need nothing.
 | Code | Meaning |
 | --- | --- |
 | `0` | Success |
-| `1` | The run failed — tests failed, or a finding tripped `fail-on` |
-| `2` | Configuration or input error (missing input, bad flag, a file that is not valid OpenAPI) |
+| `1` | The run failed — tests failed, a scenario failed or none of its steps checked anything, or a finding tripped `fail-on` |
+| `2` | Configuration or input error (missing input, bad flag, a scenario input that is missing, unknown or of the wrong type, a file that is not valid OpenAPI) |
 | `3` | Network error, or the run did not complete |
 | `4` | Authentication error — the key is wrong, in the wrong region, or lacks the permission the command needs |
-| `5` | Project, suite, profile, spec or version not found |
+| `5` | Project, suite, scenario, environment, profile, spec or version not found |
 | `6` | Refused by the current state in Routebase: a `spec-push` with breaking changes that need a decision (also in a dry run), values edited in Routebase since the last push, a docs page changed remotely, or a spec without a single draft |
 | `7` | `docs-push` with `preview`: the pages were pushed, but the preview failed or was not ready within 10 minutes |
 
