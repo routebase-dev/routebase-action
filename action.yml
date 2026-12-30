@@ -10,7 +10,7 @@ branding:
 
 inputs:
   command:
-    description: 'What to run: run (test suite), scan (security scan), spec-push (push an OpenAPI file into a spec''s draft), docs-push (push Markdown docs, optionally with a portal preview), or promote (pin a spec version to an environment).'
+    description: 'What to run: run (test suite), scenario-run (test scenario), scan (security scan), spec-push (push an OpenAPI file into a spec''s draft), docs-push (push Markdown docs, optionally with a portal preview), or promote (pin a spec version to an environment).'
     required: true
   api-key:
     description: 'Routebase API key. Create one under Settings → API Keys and pass it from a repository secret.'
@@ -22,10 +22,10 @@ inputs:
   cli-version:
     description: 'Version of the Routebase.Cli NuGet package to install. Pinned on purpose — see the README.'
     required: false
-    default: '3.1.0'
+    default: '3.2.0'
 
   project:
-    description: 'Project id. Required for run, scan and docs-push; optional for promote and spec-push.'
+    description: 'Project id. Required for run, scenario-run, scan and docs-push; optional for promote and spec-push.'
     required: false
     default: ''
   suite:
@@ -33,7 +33,15 @@ inputs:
     required: false
     default: ''
   environment:
-    description: 'Environment name or id. Optional for run, required for promote.'
+    description: 'Environment name or id. Optional for run and scenario-run, required for promote.'
+    required: false
+    default: ''
+  scenario:
+    description: 'Test scenario name or id. Required for command: scenario-run.'
+    required: false
+    default: ''
+  scenario-inputs:
+    description: 'scenario-run: values for the inputs of the scenario, one name=value per line. GitHub prints the inputs of an action in the log and masks only values that come from a secret.'
     required: false
     default: ''
   profile:
@@ -61,7 +69,7 @@ inputs:
     required: false
     default: ''
   format:
-    description: 'Output format. run: text, json, junit. scan: text, json, sarif. spec-push: text, json.'
+    description: 'Output format. run and scenario-run: text, json, junit. scan: text, json, sarif. spec-push: text, json.'
     required: false
     default: ''
   file:
@@ -179,6 +187,8 @@ runs:
         RB_PROJECT: ${{ inputs.project }}
         RB_SUITE: ${{ inputs.suite }}
         RB_ENVIRONMENT: ${{ inputs.environment }}
+        RB_SCENARIO: ${{ inputs.scenario }}
+        RB_SCENARIO_INPUTS: ${{ inputs.scenario-inputs }}
         RB_PROFILE: ${{ inputs.profile }}
         RB_FAIL_ON: ${{ inputs.fail-on }}
         RB_NEW_ONLY: ${{ inputs.new-only }}
@@ -200,6 +210,8 @@ runs:
       run: |
         set -u
         args=()
+        # Only scenario-run fills it: the values of a scenario stay out of the line printed below.
+        hidden=()
 
         require() {
           if [ -z "$2" ]; then
@@ -214,6 +226,16 @@ runs:
             require suite "$RB_SUITE"
             args=(run "$RB_PROJECT" "$RB_SUITE")
             if [ -n "$RB_ENVIRONMENT" ]; then args+=(--environment "$RB_ENVIRONMENT"); fi
+            ;;
+          scenario-run)
+            require project "$RB_PROJECT"
+            require scenario "$RB_SCENARIO"
+            args=(scenario run "$RB_SCENARIO" --project "$RB_PROJECT")
+            if [ -n "$RB_ENVIRONMENT" ]; then args+=(--environment "$RB_ENVIRONMENT"); fi
+            while IFS= read -r line || [ -n "$line" ]; do
+              line="${line%$'\r'}"
+              if [ -n "${line//[[:space:]]/}" ]; then hidden+=(--input "$line"); fi
+            done <<< "$RB_SCENARIO_INPUTS"
             ;;
           scan)
             require project "$RB_PROJECT"
@@ -251,7 +273,7 @@ runs:
             if [ "$RB_PREVIEW" = "true" ]; then args+=(--preview); fi
             ;;
           *)
-            echo "::error::unknown command '$RB_COMMAND'. Use run, scan, spec-push, docs-push or promote."
+            echo "::error::unknown command '$RB_COMMAND'. Use run, scenario-run, scan, spec-push, docs-push or promote."
             exit 2
             ;;
         esac
@@ -267,7 +289,12 @@ runs:
           args+=(--output "$RB_OUTPUT")
         fi
 
-        echo "+ routebase ${args[*]}"
+        if [ "${#hidden[@]}" -gt 0 ]; then
+          echo "+ routebase ${args[*]} (and $((${#hidden[@]} / 2)) values for scenario inputs)"
+          args+=("${hidden[@]}")
+        else
+          echo "+ routebase ${args[*]}"
+        fi
         set +e
         if [ "$RB_COMMAND" = "docs-push" ]; then
           # The preview link and its expiry are the last two lines of the output.
@@ -348,11 +375,11 @@ runs:
       run: |
         case "${CODE:-2}" in
           0) echo "Routebase finished successfully." ;;
-          1) echo "::error::The run failed — tests failed, or a finding tripped --fail-on." ;;
-          2) echo "::error::Configuration or input error (missing API key, a bad flag, or a file that is not valid OpenAPI)." ;;
+          1) echo "::error::The run failed — tests or a scenario failed, or a finding tripped --fail-on." ;;
+          2) echo "::error::Configuration or input error (missing API key, a bad flag, a scenario input that is missing or wrong, or a file that is not valid OpenAPI)." ;;
           3) echo "::error::Network error, or the run did not complete." ;;
           4) echo "::error::Authentication failed. Check the api-key input, its scopes and the region." ;;
-          5) echo "::error::Project, suite or profile not found. Check the ids and the region." ;;
+          5) echo "::error::Project, suite, scenario, environment, profile or spec not found. Check the ids and the region." ;;
           6) echo "::error::Refused by the current state in Routebase: a spec push has breaking changes that need a decision (decide on the linked page, change the code, or run once with accept-breaking), a spec push met values edited in Routebase since the last push (push with overwrite to let the file win), a docs page changed remotely since the last pull, or the spec has no single draft." ;;
           7) echo "::error::The pages were pushed, but the portal preview failed or was not ready within 10 minutes." ;;
           *) echo "::error::Routebase CLI exited with ${CODE:-unknown}." ;;
