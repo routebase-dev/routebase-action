@@ -1,10 +1,13 @@
-# Routebase for GitHub Actions
+# Run API tests and contract tests in GitHub Actions with Routebase
 
-Run [Routebase](https://routebase.dev) API test suites and security scans in CI, push a spec generated
-from code, or promote a spec version to an environment after a deploy.
+This action runs your API test suites in CI, and every test linked to an endpoint checks the response of
+the deployed API against your OpenAPI spec. A missing required field or a changed type fails the job, so
+you see the breaking change before your consumers do. The action also runs test scenarios and security
+scans, pushes a spec generated from code and promotes a spec version to an environment after a deploy.
 
-Routebase derives your documentation portal, mock servers, contract tests and monitoring from one
-living OpenAPI description. This action runs the parts of that which belong in a pipeline.
+[Routebase](https://routebase.dev) derives your documentation portal, mock servers, contract tests and
+monitoring from one living OpenAPI description. This action runs the parts of that which belong in a
+pipeline.
 
 > Requires a Routebase account and an API key. Create one under **Settings → API Keys**.
 
